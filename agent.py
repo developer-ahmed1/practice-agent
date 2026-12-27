@@ -10,7 +10,12 @@ from crewai import LLM, Agent, Crew, Task
 from crewai.tools import tool
 from ddgs import DDGS
 
-MODEL = "gemini/gemini-helium"
+# Tried in this order. Each model has its own free daily limit.
+MODELS = [
+    "gemini/gemini-3.5-flash-lite",
+    "gemini/gemini-3.1-flash-lite",
+    "gemini/gemini-helium",
+]
 
 
 def run_research(topic: str, api_key: str, depth: int, activity: list, sources: dict) -> str:
@@ -31,7 +36,19 @@ def run_research(topic: str, api_key: str, depth: int, activity: list, sources: 
             sources[r["href"]] = r["title"]
         return "\n\n".join(f"{r['title']}\n{r['href']}\n{r['body']}" for r in results)
 
-    llm = LLM(model=MODEL, api_key=api_key)
+    for model in MODELS:
+        try:
+            return _run_crew(model, topic, api_key, depth, web_search)
+        except Exception as error:
+            # 429 = limit reached, 503 = model busy, 404 = model not available
+            can_switch = any(code in str(error) for code in ("429", "503", "404"))
+            if not can_switch or model == MODELS[-1]:
+                raise
+
+
+def _run_crew(model: str, topic: str, api_key: str, depth: int, web_search) -> str:
+    """Build the agent with one model and run it."""
+    llm = LLM(model=model, api_key=api_key)
     # CrewAI reads the version number in the model name to decide whether it can
     # use tools. "gemini-helium" has no number, so we switch tool use on here.
     llm.supports_tools = True
