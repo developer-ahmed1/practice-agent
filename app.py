@@ -1,8 +1,10 @@
 """Streamlit user interface. Run with: streamlit run app.py"""
+import io
 import time
 from concurrent.futures import ThreadPoolExecutor
 
 import streamlit as st
+from markdown_pdf import MarkdownPdf, Section
 
 from agent import run_research
 
@@ -31,6 +33,18 @@ def saved_key() -> str:
         return st.secrets.get("GEMINI_API_KEY", "")
     except FileNotFoundError:
         return ""
+
+
+@st.cache_data
+def make_pdf(report: str) -> bytes:
+    """Turn the Markdown report into a PDF file."""
+    pdf = MarkdownPdf(toc_level=0)
+    pdf.add_section(Section(report, toc=False),
+                    user_css="body {font-family: sans-serif;} table, th, td "
+                             "{border: 1px solid #999; border-collapse: collapse; padding: 4px;}")
+    buffer = io.BytesIO()
+    pdf.save_bytes(buffer)
+    return buffer.getvalue()
 
 
 def use_example(text: str):
@@ -86,8 +100,8 @@ if "result" in st.session_state:
             st.warning("No web results came back, so treat this report as unverified.")
         with st.container(border=True):
             st.markdown(report)
-        st.download_button("Download report", report, file_name="research_report.md",
-                           mime="text/markdown", use_container_width=True)
+        st.download_button("Download PDF", make_pdf(report), file_name="research_report.pdf",
+                           mime="application/pdf", on_click="ignore", use_container_width=True)
     with sources_tab:
         for url, name in found.items():
             st.link_button(name[:90], url, use_container_width=True)
